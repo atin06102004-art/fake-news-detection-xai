@@ -1,0 +1,5 @@
+Model,Accuracy
+Logistic Regression,0.9889755011135858
+Naive Bayes,0.9384187082405345
+Random Forest,0.9923162583518931
+Linear SVM,0.9957683741648107
