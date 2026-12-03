@@ -2,15 +2,144 @@
 import os
 
 import joblib
+import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 from src.explain import explain
 from src.preprocessing import clean_text
 
 MODEL_PATH = "models/model_pipeline.pkl"
+METRICS_PATH = "reports/metrics.csv"
 
 st.set_page_config(page_title="Fake News Detection (XAI)", page_icon="📰", layout="wide")
+
+# ----------------------------------------------------------------------------
+# Styling
+# ----------------------------------------------------------------------------
+CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"], .stApp { font-family: 'Inter', sans-serif; }
+.stApp {
+    background: radial-gradient(1200px 600px at 10% -10%, rgba(99,102,241,.22), transparent 60%),
+                radial-gradient(900px 500px at 100% 0%, rgba(236,72,153,.16), transparent 55%),
+                #0b0f1a;
+    color: #e5e7eb;
+}
+#MainMenu, footer, header[data-testid="stHeader"] { visibility: hidden; height: 0; }
+.block-container { padding-top: 2rem; max-width: 1150px; }
+
+/* Hero */
+.hero {
+    padding: 2.2rem 2rem; border-radius: 22px; margin-bottom: 1.4rem;
+    background: linear-gradient(135deg, rgba(99,102,241,.25), rgba(236,72,153,.15));
+    border: 1px solid rgba(255,255,255,.08);
+    box-shadow: 0 20px 60px rgba(0,0,0,.35);
+}
+.hero h1 {
+    font-size: 2.5rem; font-weight: 800; margin: 0 0 .4rem 0; letter-spacing: -.02em;
+    background: linear-gradient(90deg, #a5b4fc, #f0abfc 60%, #fda4af);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.hero p { color: #cbd5e1; font-size: 1.05rem; margin: 0; max-width: 780px; line-height: 1.6; }
+.badges { margin-top: 1.1rem; display: flex; gap: .5rem; flex-wrap: wrap; }
+.badge {
+    font-size: .78rem; font-weight: 600; padding: .3rem .75rem; border-radius: 999px;
+    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); color: #e2e8f0;
+}
+
+/* Cards */
+.card {
+    background: rgba(17,24,39,.72); border: 1px solid rgba(255,255,255,.08);
+    border-radius: 18px; padding: 1.4rem 1.5rem; backdrop-filter: blur(8px);
+    box-shadow: 0 10px 30px rgba(0,0,0,.25); height: 100%;
+}
+.card h3 { margin: 0 0 .8rem 0; font-size: 1rem; color: #94a3b8; font-weight: 600;
+           text-transform: uppercase; letter-spacing: .08em; }
+
+/* Verdict */
+.verdict { display: flex; align-items: center; gap: 1.4rem; }
+.gauge {
+    --p: 50; --c: #22c55e;
+    width: 130px; height: 130px; border-radius: 50%; flex: none;
+    background: conic-gradient(var(--c) calc(var(--p) * 1%), rgba(255,255,255,.08) 0);
+    display: grid; place-items: center; position: relative;
+}
+.gauge::before { content: ""; position: absolute; inset: 11px; border-radius: 50%; background: #0f172a; }
+.gauge span { position: relative; font-size: 1.6rem; font-weight: 800; color: #f8fafc; }
+.pill {
+    display: inline-block; font-weight: 800; font-size: 1.6rem; letter-spacing: .04em;
+    padding: .25rem 1rem; border-radius: 12px;
+}
+.pill.real { color: #4ade80; background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.4); }
+.pill.fake { color: #fb7185; background: rgba(244,63,94,.12); border: 1px solid rgba(244,63,94,.4); }
+.sub { color: #94a3b8; font-size: .9rem; margin-top: .5rem; }
+
+/* Probability bars */
+.pbar { margin-bottom: .9rem; }
+.pbar .lbl { display: flex; justify-content: space-between; font-size: .9rem; color: #cbd5e1; margin-bottom: .3rem; }
+.track { height: 12px; background: rgba(255,255,255,.07); border-radius: 999px; overflow: hidden; }
+.fill { height: 100%; border-radius: 999px; }
+.fill.real { background: linear-gradient(90deg, #22c55e, #86efac); }
+.fill.fake { background: linear-gradient(90deg, #f43f5e, #fda4af); }
+
+/* Word chips + influence bars */
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.chip { padding: .35rem .8rem; border-radius: 999px; font-size: .88rem; font-weight: 600; }
+.chip.real { background: rgba(34,197,94,.14); color: #86efac; border: 1px solid rgba(34,197,94,.35); }
+.chip.fake { background: rgba(244,63,94,.14); color: #fda4af; border: 1px solid rgba(244,63,94,.35); }
+.irow { display: grid; grid-template-columns: 120px 1fr 70px; gap: .8rem; align-items: center; margin: .45rem 0; font-size: .9rem; }
+.irow .w { color: #e2e8f0; font-weight: 600; }
+.irow .v { color: #94a3b8; text-align: right; font-variant-numeric: tabular-nums; }
+.itrack { height: 10px; background: rgba(255,255,255,.06); border-radius: 999px; overflow: hidden; }
+.ifill { height: 100%; border-radius: 999px; }
+.ifill.real { background: #22c55e; }
+.ifill.fake { background: #f43f5e; }
+.legend { font-size: .82rem; color: #94a3b8; margin-bottom: .6rem; }
+.dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin: 0 .3rem 0 .6rem; }
+
+/* Streamlit widgets */
+.stTextArea textarea {
+    background: rgba(15,23,42,.8) !important; color: #f1f5f9 !important;
+    border: 1px solid rgba(255,255,255,.12) !important; border-radius: 14px !important;
+    font-size: 1rem; line-height: 1.6;
+}
+.stTextArea textarea:focus { border-color: #818cf8 !important; box-shadow: 0 0 0 3px rgba(129,140,248,.25) !important; }
+.stButton > button {
+    border-radius: 12px; font-weight: 700; padding: .6rem 1.4rem;
+    border: 1px solid rgba(255,255,255,.14); transition: all .2s ease;
+}
+.stButton > button:hover { transform: translateY(-2px); border-color: #818cf8; }
+.stButton > button[kind="primary"] {
+    background: linear-gradient(90deg, #6366f1, #d946ef); color: #fff; border: none;
+    box-shadow: 0 8px 24px rgba(99,102,241,.4);
+}
+.stTabs [data-baseweb="tab-list"] { gap: .4rem; }
+.stTabs [data-baseweb="tab"] { border-radius: 10px 10px 0 0; padding: .6rem 1.1rem; font-weight: 600; }
+.foot { text-align: center; color: #64748b; font-size: .82rem; margin-top: 2.5rem; line-height: 1.6; }
+</style>
+"""
+st.markdown(CSS, unsafe_allow_html=True)
+
+# ----------------------------------------------------------------------------
+# Helpers
+# ----------------------------------------------------------------------------
+SAMPLES = {
+    "Reuters-style (likely real)": (
+        "WASHINGTON (Reuters) - The U.S. Senate on Tuesday passed a bipartisan bill to fund the "
+        "federal government through the end of the fiscal year, averting a possible shutdown, "
+        "officials said. The measure passed 68-31 and now goes to the House of Representatives, "
+        "where lawmakers are expected to vote later this week, a spokesman for the majority "
+        "leader told reporters."
+    ),
+    "Sensational (likely fake)": (
+        "BREAKING!!! You will NOT believe what the mainstream media is hiding from you! Insiders "
+        "reveal a shocking secret plot by elites to control everything, and patriots everywhere "
+        "are furious. Share this before it gets deleted! Sources say the whole thing is a total "
+        "disaster and nobody in the establishment wants you to know the truth."
+    ),
+}
 
 
 @st.cache_resource
@@ -18,46 +147,181 @@ def load_pipeline():
     return joblib.load(MODEL_PATH)
 
 
-st.title("Fake News Detection Using Explainable AI")
-st.write("Paste a news article (headline + body) below and press the button. "
-         "The model predicts REAL or FAKE and LIME highlights the words that drove the decision.")
+def probability_bars(p_fake, p_real):
+    return f"""
+    <div class="pbar"><div class="lbl"><span>Real</span><span>{p_real*100:.1f}%</span></div>
+      <div class="track"><div class="fill real" style="width:{p_real*100:.1f}%"></div></div></div>
+    <div class="pbar"><div class="lbl"><span>Fake</span><span>{p_fake*100:.1f}%</span></div>
+      <div class="track"><div class="fill fake" style="width:{p_fake*100:.1f}%"></div></div></div>
+    """
+
+
+def influence_html(pairs):
+    """pairs: [(word, weight)] where + pushes towards Real and - towards Fake."""
+    top = max(abs(v) for _, v in pairs) or 1.0
+    chips = "".join(
+        f'<span class="chip {"real" if v > 0 else "fake"}">{w}</span>' for w, v in pairs
+    )
+    rows = "".join(
+        f'<div class="irow"><span class="w">{w}</span>'
+        f'<div class="itrack"><div class="ifill {"real" if v > 0 else "fake"}" '
+        f'style="width:{abs(v)/top*100:.0f}%"></div></div>'
+        f'<span class="v">{v:+.3f}</span></div>'
+        for w, v in sorted(pairs, key=lambda x: -abs(x[1]))
+    )
+    legend = ('<div class="legend"><span class="dot" style="background:#22c55e"></span>pushes towards REAL'
+              '<span class="dot" style="background:#f43f5e"></span>pushes towards FAKE</div>')
+    return f'{legend}<div class="chips">{chips}</div>{rows}'
+
+
+# ----------------------------------------------------------------------------
+# Header
+# ----------------------------------------------------------------------------
+st.markdown(
+    """
+    <div class="hero">
+      <h1>📰 Fake News Detection</h1>
+      <p>Paste a news article and the model predicts <b>REAL</b> or <b>FAKE</b>. LIME then shows
+         exactly which words drove the decision, so the result is explainable, not a black box.</p>
+      <div class="badges">
+        <span class="badge">TF-IDF</span><span class="badge">Calibrated Linear SVM</span>
+        <span class="badge">LIME Explainability</span><span class="badge">ISOT Dataset</span>
+      </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 if not os.path.exists(MODEL_PATH):
     st.error("Trained model not found. Train it first with:  `python -m src.train_models`")
     st.stop()
 
-article = st.text_area("Paste the news article here", height=250)
+tab_check, tab_perf, tab_about = st.tabs(["🔍 Check News", "📊 Model Performance", "ℹ️ About"])
 
-if st.button("Check News", type="primary"):
-    if not article.strip():
-        st.warning("Please paste an article first.")
-    elif len(article.split()) < 20:
-        st.warning("Please enter a longer article (at least 20 words).")
+# ----------------------------------------------------------------------------
+# Tab 1: Check news
+# ----------------------------------------------------------------------------
+with tab_check:
+    if "article" not in st.session_state:
+        st.session_state["article"] = ""
+
+    st.markdown("##### Try a sample or paste your own")
+    c1, c2, c3 = st.columns([1, 1, 1])
+    for col, (name, text) in zip((c1, c2), SAMPLES.items()):
+        if col.button(name):
+            st.session_state["article"] = text
+    if c3.button("🧹 Clear"):
+        st.session_state["article"] = ""
+
+    article = st.text_area(
+        "Paste the news article here (headline + body)",
+        key="article", height=240,
+        placeholder="Paste a full article here. At least 20 words for a reliable result...",
+    )
+    words = len(article.split())
+    st.caption(f"{words} words")
+
+    go = st.button("🚀 Check News", type="primary")
+
+    if go:
+        if not article.strip():
+            st.warning("Please paste an article first.")
+        elif words < 20:
+            st.warning("Please enter a longer article (at least 20 words).")
+        else:
+            pipe = load_pipeline()
+            proba = pipe.predict_proba([clean_text(article)])[0]   # [P(Fake), P(Real)]
+            p_fake, p_real = float(proba[0]), float(proba[1])
+            label = "REAL" if p_real >= 0.5 else "FAKE"
+            conf = max(p_fake, p_real) * 100
+            cls = label.lower()
+            colour = "#22c55e" if label == "REAL" else "#f43f5e"
+            icon = "✅" if label == "REAL" else "🚨"
+
+            left, right = st.columns([3, 2])
+            with left:
+                st.markdown(
+                    f"""<div class="card"><h3>Verdict</h3>
+                    <div class="verdict">
+                      <div class="gauge" style="--p:{conf:.1f}; --c:{colour}"><span>{conf:.0f}%</span></div>
+                      <div><span class="pill {cls}">{icon} {label}</span>
+                      <div class="sub">Model confidence: {conf:.2f}%</div></div>
+                    </div></div>""",
+                    unsafe_allow_html=True,
+                )
+            with right:
+                st.markdown(
+                    f'<div class="card"><h3>Probabilities</h3>{probability_bars(p_fake, p_real)}</div>',
+                    unsafe_allow_html=True,
+                )
+
+            st.write("")
+            with st.spinner("Generating LIME explanation (a few seconds) ..."):
+                exp = explain(pipe, article, n_words=10)
+            pairs = exp.as_list()
+
+            st.markdown(
+                f'<div class="card"><h3>Why this prediction?</h3>{influence_html(pairs)}</div>',
+                unsafe_allow_html=True,
+            )
+
+# ----------------------------------------------------------------------------
+# Tab 2: Model performance
+# ----------------------------------------------------------------------------
+with tab_perf:
+    if os.path.exists(METRICS_PATH):
+        df = pd.read_csv(METRICS_PATH)
+        best = df.loc[df["Accuracy"].idxmax()]
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Best model", best["Model"])
+        m2.metric("Accuracy", f"{best['Accuracy']*100:.2f}%")
+        m3.metric("F1-score", f"{best['F1-score']*100:.2f}%")
+        m4.metric("Models compared", len(df))
+        st.write("")
+        st.dataframe(
+            df.style.format({c: "{:.4f}" for c in df.columns if c != "Model"}),
+            hide_index=True,
+        )
+        st.bar_chart(df.set_index("Model")[["Accuracy", "Precision", "Recall", "F1-score"]])
     else:
-        pipe = load_pipeline()
-        proba = pipe.predict_proba([clean_text(article)])[0]   # [P(Fake), P(Real)]
-        label = "REAL" if proba[1] >= 0.5 else "FAKE"
+        st.info("Run `python -m src.evaluate` to generate model metrics.")
 
-        col1, col2 = st.columns(2)
-        with col1:
-            if label == "REAL":
-                st.success(f"Prediction: {label}")
-            else:
-                st.error(f"Prediction: {label}")
-            st.write("Confidence:", round(float(max(proba)) * 100, 2), "%")
-            st.progress(float(max(proba)))
-        with col2:
-            st.caption("Probabilities")
-            st.write({"Fake": round(float(proba[0]), 4), "Real": round(float(proba[1]), 4)})
+    imgs = [("reports/confusion_matrices.png", "Confusion matrices"),
+            ("reports/roc_curves.png", "ROC curves"),
+            ("reports/pr_curves.png", "Precision-Recall curves")]
+    shown = [(p, c) for p, c in imgs if os.path.exists(p)]
+    if shown:
+        cols = st.columns(len(shown))
+        for col, (p, c) in zip(cols, shown):
+            col.image(p, caption=c)
 
-        with st.spinner("Generating LIME explanation (a few seconds) ..."):
-            exp = explain(pipe, article, n_words=10)
-        st.subheader("Why this prediction?")
-        st.caption("Green/orange words push towards the class shown in the LIME legend.")
-        components.html(exp.as_html(), height=500, scrolling=True)
-        st.table([{"Word": w, "Weight (+ = Real, - = Fake)": round(v, 4)}
-                  for w, v in exp.as_list()])
+# ----------------------------------------------------------------------------
+# Tab 3: About
+# ----------------------------------------------------------------------------
+with tab_about:
+    a, b = st.columns(2)
+    a.markdown(
+        """<div class="card"><h3>How it works</h3>
+        <ol style="color:#cbd5e1;line-height:1.9;padding-left:1.1rem;margin:0">
+        <li>Text is cleaned (links, punctuation, numbers, stop words removed)</li>
+        <li>TF-IDF turns it into numeric features</li>
+        <li>A calibrated Linear SVM outputs Real/Fake probabilities</li>
+        <li>LIME perturbs the text to find the words that mattered most</li>
+        </ol></div>""",
+        unsafe_allow_html=True,
+    )
+    b.markdown(
+        """<div class="card"><h3>Good to know</h3>
+        <ul style="color:#cbd5e1;line-height:1.9;padding-left:1.1rem;margin:0">
+        <li>Trained on the ISOT Fake and Real News dataset</li>
+        <li>Real articles are mostly from Reuters, so scores are dataset-specific</li>
+        <li>An assistive tool only, not a replacement for professional fact-checking</li>
+        </ul></div>""",
+        unsafe_allow_html=True,
+    )
 
-st.divider()
-st.caption("Assistive tool only - not a replacement for professional fact-checking. "
-           "Trained on the ISOT Fake and Real News dataset; accuracy may not generalise to other sources.")
+st.markdown(
+    '<div class="foot">Assistive tool only. Not a replacement for professional fact-checking.<br>'
+    "Trained on the ISOT Fake and Real News dataset; accuracy may not generalise to other sources.</div>",
+    unsafe_allow_html=True,
+)
