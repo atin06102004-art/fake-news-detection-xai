@@ -43,6 +43,15 @@ html, body, [class*="css"], .stApp, button, textarea { font-family:'Plus Jakarta
 @keyframes grow  { from { width:0; } }
 @keyframes sweep { from { --p:0; } }
 
+
+/* About strip */
+.about { display:flex; gap:1.2rem; align-items:flex-start; background:#fff; border:1px solid var(--line); border-left:5px solid #7c3aed;
+         border-radius:18px; padding:1.1rem 1.4rem; margin-bottom:1.2rem; box-shadow:0 8px 24px rgba(15,23,42,.05); animation:fadeUp .5s ease both; }
+.about .ico { font-size:1.8rem; line-height:1; }
+.about h2 { margin:0 0 .35rem; font-size:1rem; font-weight:800; color:var(--ink) !important; }
+.about p { margin:0; color:#475569 !important; font-size:.94rem; line-height:1.7; }
+.about b { color:#4338ca !important; }
+
 /* Hero */
 .hero { position:relative; overflow:hidden; padding:2.3rem 2.4rem 2rem; border-radius:28px; margin-bottom:1.6rem;
         background:linear-gradient(125deg,#4f46e5 0%,#7c3aed 50%,#db2777 115%); box-shadow:0 24px 60px rgba(79,70,229,.30); animation:fadeUp .6s ease both; }
@@ -251,6 +260,18 @@ def accuracy_bars(df):
 metrics = load_metrics()
 best_acc = f"{metrics['Accuracy'].max()*100:.1f}%" if metrics is not None else "99%+"
 n_models = len(metrics) if metrics is not None else 4
+
+st.markdown(
+    f"""
+    <div class="about"><div class="ico">💡</div><div>
+      <h2>About this project</h2>
+      <p>This app uses machine learning to judge whether a news article is <b>real or fake</b>. It cleans the text,
+      converts it into numbers with <b>TF-IDF</b>, and classifies it with a calibrated <b>Linear SVM</b>
+      ({best_acc} test accuracy). Unlike most detectors, it also explains itself: <b>LIME</b> highlights the exact
+      words behind every verdict. It judges writing style, not facts, so always verify important news with trusted sources.</p>
+    </div></div>""",
+    unsafe_allow_html=True,
+)
 
 st.markdown(
     f"""
