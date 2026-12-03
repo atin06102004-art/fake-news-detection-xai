@@ -44,13 +44,14 @@ html, body, [class*="css"], .stApp, button, textarea { font-family:'Plus Jakarta
 @keyframes sweep { from { --p:0; } }
 
 
-/* About strip */
-.about { display:flex; gap:1.2rem; align-items:flex-start; background:#fff; border:1px solid var(--line); border-left:5px solid #7c3aed;
-         border-radius:18px; padding:1.1rem 1.4rem; margin-bottom:1.2rem; box-shadow:0 8px 24px rgba(15,23,42,.05); animation:fadeUp .5s ease both; }
-.about .ico { font-size:1.8rem; line-height:1; }
-.about h2 { margin:0 0 .35rem; font-size:1rem; font-weight:800; color:var(--ink) !important; }
-.about p { margin:0; color:#475569 !important; font-size:.94rem; line-height:1.7; }
-.about b { color:#4338ca !important; }
+
+
+/* Page title */
+.pagetitle { display:flex; align-items:center; gap:.7rem; margin:0 0 1.1rem .2rem; animation:fadeUp .5s ease both; }
+.pagetitle .logo { width:46px; height:46px; border-radius:14px; display:grid; place-items:center; font-size:1.5rem;
+                   background:linear-gradient(135deg,#6366f1,#8b5cf6); box-shadow:0 8px 20px rgba(99,102,241,.35); }
+.pagetitle h2 { margin:0; font-size:1.9rem; font-weight:800; letter-spacing:-.02em; color:var(--ink) !important; }
+.pagetitle h2 span { background:linear-gradient(90deg,#4f46e5,#c026d3); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
 
 /* Hero */
 .hero { position:relative; overflow:hidden; padding:2.3rem 2.4rem 2rem; border-radius:28px; margin-bottom:1.6rem;
@@ -262,14 +263,7 @@ best_acc = f"{metrics['Accuracy'].max()*100:.1f}%" if metrics is not None else "
 n_models = len(metrics) if metrics is not None else 4
 
 st.markdown(
-    f"""
-    <div class="about"><div class="ico">💡</div><div>
-      <h2>About this project</h2>
-      <p>This app uses machine learning to judge whether a news article is <b>real or fake</b>. It cleans the text,
-      converts it into numbers with <b>TF-IDF</b>, and classifies it with a calibrated <b>Linear SVM</b>
-      ({best_acc} test accuracy). Unlike most detectors, it also explains itself: <b>LIME</b> highlights the exact
-      words behind every verdict. It judges writing style, not facts, so always verify important news with trusted sources.</p>
-    </div></div>""",
+    '<div class="pagetitle"><div class="logo">📰</div><h2>Fake News <span>Detection</span></h2></div>',
     unsafe_allow_html=True,
 )
 
